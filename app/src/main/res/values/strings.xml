@@ -50,4 +50,7 @@
     <string name="coupling_same">Same direction</string>
     <string name="coupling_mirrored">Mirrored</string>
     <string name="button_light_toggle">Light on/off</string>
+    <string name="menu_move_up">Move up</string>
+    <string name="menu_move_down">Move down</string>
+    <string name="label_no_ports">No motor or light connected</string>
 </resources>

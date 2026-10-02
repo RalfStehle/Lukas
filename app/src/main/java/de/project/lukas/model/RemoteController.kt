@@ -25,24 +25,6 @@ object NoopController : RemoteController {
     override val displayName: String get() = "None"
 }
 
-class MotorController(private val device: TrainHub) : RemoteController {
-    override fun up(remote: Remote) = device.motorFaster()
-    override fun down(remote: Remote) = device.motorSlower()
-    override fun middle(remote: Remote) = device.motorStop()
-    override val displayName: String get() = "Motor ${device.name.value}"
-}
-
-class LightController(private val device: TrainHub) : RemoteController {
-    override fun up(remote: Remote) = device.lightBrighter()
-    override fun down(remote: Remote) {
-        device.setLedColorHub()
-        remote.setLedColorRemote(device.currentColor)
-    }
-
-    override fun middle(remote: Remote) = device.lightOff()
-    override val displayName: String get() = "Light ${device.name.value}"
-}
-
 class BaseMotorController(private val device: TrainBase) : RemoteController {
     override fun up(remote: Remote) = device.motorFaster()
     override fun down(remote: Remote) = device.motorSlower()
@@ -57,28 +39,38 @@ class BaseLightController(private val device: TrainBase) : RemoteController {
     override val displayName: String get() = "Light ${device.name.value}"
 }
 
-/** Drives one port (A–D) of a Technic hub: motor speed or light brightness, whatever is attached. */
-class TechnicPortController(private val device: TechnicHub, private val port: Int) :
-    RemoteController {
+/**
+ * Drives one port of a Train or Technic hub: motor speed or light brightness, whatever is
+ * plugged in. For a coupled pair the remote drives both ports together.
+ */
+class PortController(private val device: PortHub, private val port: Int) : RemoteController {
     private val type get() = device.ports.value[port].type
 
     override fun up(remote: Remote) = when (type) {
-        TechnicHub.PortType.Light -> device.lightBrighter(port)
+        PortHub.PortType.Light -> device.lightBrighter(port)
         else -> device.motorFaster(port)
     }
 
     override fun down(remote: Remote) = when (type) {
-        TechnicHub.PortType.Light -> device.lightDarker(port)
+        PortHub.PortType.Light -> device.lightDarker(port)
         else -> device.motorSlower(port)
     }
 
     override fun middle(remote: Remote) = when (type) {
-        TechnicHub.PortType.Light -> device.lightOff(port)
+        PortHub.PortType.Light -> device.lightOff(port)
         else -> device.motorStop(port)
     }
 
+    /** e.g. "Motor Kran A", "Motor Zug A+B" or "Light Kran C"; "Port" while nothing is plugged in. */
     override val displayName: String
-        get() = "Technic ${device.name.value} ${TechnicHub.portLetter(port)}"
+        get() {
+            val kind = when (type) {
+                PortHub.PortType.Motor -> "Motor"
+                PortHub.PortType.Light -> "Light"
+                else -> "Port"
+            }
+            return "$kind ${device.name.value} ${device.portLabel(port)}"
+        }
 }
 
 class SwitchController(private val device: Switch) : RemoteController {

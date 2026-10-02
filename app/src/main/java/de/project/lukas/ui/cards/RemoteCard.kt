@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,12 +31,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.project.lukas.R
 import de.project.lukas.model.Device
 import de.project.lukas.model.DevicesManager
+import de.project.lukas.model.PortHub
 import de.project.lukas.model.Remote
 import de.project.lukas.model.RemoteController
 import de.project.lukas.model.Switch
-import de.project.lukas.model.TechnicHub
 import de.project.lukas.model.TrainBase
-import de.project.lukas.model.TrainHub
 import de.project.lukas.ui.RenameDialog
 import de.project.lukas.ui.theme.ListBackground
 import de.project.lukas.ui.theme.LukasTheme
@@ -49,20 +49,30 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
     var controllerA by remember(remote) { mutableStateOf(remote.controllerA) }
     var controllerB by remember(remote) { mutableStateOf(remote.controllerB) }
 
-    val controllers = remember(allDevices) {
+    // Port assignments and couplings of the Train and Technic hubs, observed so the list updates
+    // as soon as a motor or light is plugged in or out or a pair is coupled - no reconnect needed.
+    val hubStates = allDevices.filterIsInstance<PortHub>().associateWith { hub ->
+        key(hub.address) {
+            hub.ports.collectAsStateWithLifecycle().value to
+                hub.couplings.map { it.collectAsStateWithLifecycle().value }
+        }
+    }
+
+    val controllers = remember(allDevices, hubStates) {
         buildList {
             add(RemoteController.Noop)
             allDevices.forEach { device ->
                 when (device) {
-                    is TrainHub -> {
-                        add(device.motorController)
-                        add(device.lightController)
+                    // Only ports with a motor or light; a coupled pair appears once ("A+B").
+                    is PortHub -> hubStates[device]?.first.orEmpty().forEachIndexed { port, state ->
+                        val usable = state.type == PortHub.PortType.Motor ||
+                            state.type == PortHub.PortType.Light
+                        if (usable && !device.isFollower(port)) add(device.portControllers[port])
                     }
                     is TrainBase -> {
                         add(device.motorController)
                         add(device.lightController)
                     }
-                    is TechnicHub -> addAll(device.portControllers)
                     is Switch -> add(device.controller)
                 }
             }
@@ -85,7 +95,9 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
         },
         onDisconnect = { viewModel.removeDevice(remote) },
         onSwitchOff = { viewModel.switchOffDevice(remote) },
-        onRename = { showRename = true }
+        onRename = { showRename = true },
+        onMoveUp = { viewModel.moveDevice(remote, -1) },
+        onMoveDown = { viewModel.moveDevice(remote, 1) }
     )
 
     if (showRename) {
@@ -111,7 +123,9 @@ fun RemoteCardContent(
     onSelectB: (RemoteController) -> Unit,
     onDisconnect: () -> Unit,
     onSwitchOff: () -> Unit,
-    onRename: () -> Unit
+    onRename: () -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
 ) {
     DeviceCardFrame(
         typeLabel = stringResource(R.string.label_remote),
@@ -131,6 +145,7 @@ fun RemoteCardContent(
                 dismiss()
                 onRename()
             })
+            MoveMenuItems(onMoveUp, onMoveDown)
         }
     ) {
         CardButtonRow {
@@ -224,4 +239,3 @@ private fun RemoteCardLargeScreenPreview() {
         }
     }
 }
-

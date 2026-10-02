@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -115,3 +117,22 @@ internal fun couplingLabel(coupling: Coupling): String = stringResource(
         Coupling.Mirrored -> R.string.coupling_mirrored
     }
 )
+
+/**
+ * "Move up" / "Move down" for the card order. The menu stays open, so a card can be moved
+ * several places in a row.
+ */
+@Composable
+internal fun MoveMenuItems(onMoveUp: () -> Unit, onMoveDown: () -> Unit) {
+    HorizontalDivider()
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.menu_move_up)) },
+        leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null) },
+        onClick = onMoveUp
+    )
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.menu_move_down)) },
+        leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null) },
+        onClick = onMoveDown
+    )
+}

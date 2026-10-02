@@ -29,15 +29,11 @@ import de.project.lukas.R
 import de.project.lukas.model.Coupling
 import de.project.lukas.model.DevicesManager
 import de.project.lukas.model.HubLed
+import de.project.lukas.model.PortHub.PortState
+import de.project.lukas.model.PortHub.PortType
 import de.project.lukas.model.TechnicHub
-import de.project.lukas.model.TechnicHub.PortState
-import de.project.lukas.model.TechnicHub.PortType
 import de.project.lukas.ui.RenameDialog
-import de.project.lukas.ui.theme.LedOrange
-import de.project.lukas.ui.theme.LightOrange
 import de.project.lukas.ui.theme.LukasTheme
-import de.project.lukas.ui.theme.MotorBlue
-import de.project.lukas.ui.theme.MotorBlueDark
 import java.util.Locale
 
 @Composable
@@ -70,6 +66,8 @@ fun TechnicHubCard(device: TechnicHub, viewModel: DevicesManager) {
         onDisconnect = { viewModel.removeDevice(device) },
         onSwitchOff = { viewModel.switchOffDevice(device) },
         onRename = { showRename = true },
+        onMoveUp = { viewModel.moveDevice(device, -1) },
+        onMoveDown = { viewModel.moveDevice(device, 1) },
         onSetCouplingAB = device::setCouplingAB,
         onSetCouplingCD = device::setCouplingCD,
         onSetHubLedColor = device::setHubLedColor
@@ -108,7 +106,9 @@ fun TechnicHubCardContent(
     onRename: () -> Unit,
     onSetCouplingAB: (Coupling) -> Unit,
     onSetCouplingCD: (Coupling) -> Unit,
-    onSetHubLedColor: (Int) -> Unit
+    onSetHubLedColor: (Int) -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
 ) {
     DeviceCardFrame(
         typeLabel = stringResource(R.string.label_technic),
@@ -126,7 +126,9 @@ fun TechnicHubCardContent(
                 onRename = onRename,
                 onSetCouplingAB = onSetCouplingAB,
                 onSetCouplingCD = onSetCouplingCD,
-                onSetHubLedColor = onSetHubLedColor
+                onSetHubLedColor = onSetHubLedColor,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown
             )
         },
         info = {
@@ -141,7 +143,17 @@ fun TechnicHubCardContent(
             )
         }
     ) {
-        val rows = portRows(ports, couplingAB, couplingCD)
+        // Empty ports are left out to save space; sensors keep their row.
+        val rows = portRows(ports, listOf(couplingAB, couplingCD)).filter {
+            it.state.type != PortType.None
+        }
+        val hasControls = rows.any {
+            it.state.type == PortType.Motor || it.state.type == PortType.Light
+        }
+        if (!hasControls) {
+            NoPortsWarning()
+            if (rows.isNotEmpty()) Spacer(Modifier.height(6.dp))
+        }
         rows.forEachIndexed { index, row ->
             if (index > 0) Spacer(Modifier.height(6.dp))
             PortRow(
@@ -163,51 +175,6 @@ private const val LABEL_WEIGHT = 1f
 private const val BUTTONS_WEIGHT = 5f
 private const val SIDE_BUTTON_WEIGHT = 1.7f
 private const val MIDDLE_BUTTON_WEIGHT = 1f
-
-/** One visible control row: a single port, or a coupled pair (controlled via its first port). */
-private data class PortRowSpec(val port: Int, val label: String, val state: PortState)
-
-private fun portRows(ports: List<PortState>, couplingAB: Coupling, couplingCD: Coupling) =
-    buildList {
-        for ((first, coupling) in listOf(
-            TechnicHub.PORT_A to couplingAB,
-            TechnicHub.PORT_C to couplingCD
-        )) {
-            val second = first + 1
-            val letters = "${TechnicHub.portLetter(first)}+${TechnicHub.portLetter(second)}"
-            // A light next to a motor is never coupled (see TechnicHub.canCouple).
-            val active = if (TechnicHub.canCouple(
-                    ports[first],
-                    ports[second]
-                )
-            ) {
-                coupling
-            } else {
-                Coupling.Off
-            }
-            when (active) {
-                Coupling.Off -> {
-                    add(PortRowSpec(first, TechnicHub.portLetter(first).toString(), ports[first]))
-                    add(
-                        PortRowSpec(second, TechnicHub.portLetter(second).toString(), ports[second])
-                    )
-                }
-                else -> {
-                    // Show the leader's state; if only the second port is used, take its type.
-                    val state = if (ports[first].type == PortType.None) {
-                        ports[first].copy(
-                            type = ports[second].type,
-                            deviceId = ports[second].deviceId
-                        )
-                    } else {
-                        ports[first]
-                    }
-                    val label = if (active == Coupling.Mirrored) "$letters ⇄" else letters
-                    add(PortRowSpec(first, label, state))
-                }
-            }
-        }
-    }
 
 @Composable
 private fun PortRow(
@@ -238,49 +205,17 @@ private fun PortRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            when (row.state.type) {
-                PortType.Motor -> {
-                    CardButton(onSlower, MotorBlue, weight = SIDE_BUTTON_WEIGHT) {
-                        CardIcon(
-                            R.drawable.ic_baseline_arrow_back_24,
-                            stringResource(R.string.button_slower)
-                        )
-                    }
-                    CardButton(onStop, MotorBlueDark, weight = MIDDLE_BUTTON_WEIGHT) {
-                        CardIcon(
-                            R.drawable.ic_outline_stop_24,
-                            stringResource(R.string.button_stop)
-                        )
-                    }
-                    CardButton(onFaster, MotorBlue, weight = SIDE_BUTTON_WEIGHT) {
-                        CardIcon(
-                            R.drawable.ic_baseline_arrow_forward_24,
-                            stringResource(R.string.button_faster)
-                        )
-                    }
-                }
-                PortType.Light -> {
-                    CardButton(onDarker, LightOrange, weight = SIDE_BUTTON_WEIGHT) {
-                        CardIcon(
-                            R.drawable.ic_baseline_remove_24,
-                            stringResource(R.string.button_darker)
-                        )
-                    }
-                    CardButton(onLightToggle, LedOrange, weight = MIDDLE_BUTTON_WEIGHT) {
-                        CardIcon(
-                            R.drawable.ic_outline_lightbulb_24,
-                            stringResource(R.string.button_light_toggle)
-                        )
-                    }
-                    CardButton(onBrighter, LightOrange, weight = SIDE_BUTTON_WEIGHT) {
-                        CardIcon(
-                            R.drawable.ic_baseline_add_24,
-                            stringResource(R.string.button_brighter)
-                        )
-                    }
-                }
-                else -> Unit // sensors show their values in the message field; empty ports have no controls
-            }
+            PortButtons(
+                type = row.state.type,
+                sideWeight = SIDE_BUTTON_WEIGHT,
+                middleWeight = MIDDLE_BUTTON_WEIGHT,
+                onSlower = onSlower,
+                onStop = onStop,
+                onFaster = onFaster,
+                onDarker = onDarker,
+                onLightToggle = onLightToggle,
+                onBrighter = onBrighter
+            )
         }
     }
 }
@@ -309,7 +244,9 @@ private fun TechnicHubMenu(
     onRename: () -> Unit,
     onSetCouplingAB: (Coupling) -> Unit,
     onSetCouplingCD: (Coupling) -> Unit,
-    onSetHubLedColor: (Int) -> Unit
+    onSetHubLedColor: (Int) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
 ) {
     // Lives only while the menu is open, so it always reopens on the main page.
     var page by remember { mutableStateOf(MenuPage.Main) }
@@ -346,6 +283,7 @@ private fun TechnicHubMenu(
                 leadingColor = hubLedColor,
                 onClick = { page = MenuPage.HubLight }
             )
+            MoveMenuItems(onMoveUp, onMoveDown)
         }
 
         MenuPage.CouplingAB, MenuPage.CouplingCD -> {

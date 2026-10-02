@@ -32,7 +32,9 @@ fun SwitchCard(device: Switch, viewModel: DevicesManager) {
         onToggle1 = device::toggle1,
         onToggle2 = device::toggle2,
         onSwitchOff = { viewModel.switchOffDevice(device) },
-        onServo = { showServo = true }
+        onServo = { showServo = true },
+        onMoveUp = { viewModel.moveDevice(device, -1) },
+        onMoveDown = { viewModel.moveDevice(device, 1) }
     )
 
     if (showServo) {
@@ -54,7 +56,9 @@ fun SwitchCardContent(
     onToggle1: () -> Unit,
     onToggle2: () -> Unit,
     onSwitchOff: () -> Unit,
-    onServo: () -> Unit
+    onServo: () -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
 ) {
     DeviceCardFrame(
         typeLabel = stringResource(R.string.label_switch),
@@ -70,6 +74,7 @@ fun SwitchCardContent(
                 dismiss()
                 onServo()
             })
+            MoveMenuItems(onMoveUp, onMoveDown)
         }
     ) {
         CardButtonRow {

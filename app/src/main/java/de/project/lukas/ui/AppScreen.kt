@@ -46,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.project.lukas.R
 import de.project.lukas.model.Coupling
 import de.project.lukas.model.DevicesManager
+import de.project.lukas.model.PortHub
 import de.project.lukas.model.Remote
 import de.project.lukas.model.RemoteController
 import de.project.lukas.model.TechnicHub
@@ -231,8 +232,12 @@ private fun SampleDevices() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         TrainHubCardContent(
-            name = "Train Hub #1", battery = 87, message = "Blue (3)", maxSpeed = 100,
-            couplingAB = Coupling.Same, hubLedColor = 3,
+            name = "Train Hub #1", battery = 87, message = "A: 40   B: 0",
+            ports = listOf(
+                PortHub.PortState(type = PortHub.PortType.Motor, speed = 40),
+                PortHub.PortState(type = PortHub.PortType.Light, brightness = 100)
+            ),
+            maxSpeed = 100, couplingAB = Coupling.Same, hubLedColor = 3,
             onSlower = {}, onStop = {}, onFaster = {},
             onDarker = {}, onLightToggle = {}, onBrighter = {},
             onDisconnect = {}, onSwitchOff = {}, onRename = {},
@@ -242,10 +247,10 @@ private fun SampleDevices() {
             name = "Technic Hub", battery = 92, message = "C: Blue · 4 cm",
             imu = TechnicHub.Imu(tiltX = 3, tiltY = -12, tiltZ = 87, accZ = 0.98f),
             ports = listOf(
-                TechnicHub.PortState(type = TechnicHub.PortType.Motor, speed = 40),
-                TechnicHub.PortState(type = TechnicHub.PortType.Light, brightness = 75),
-                TechnicHub.PortState(type = TechnicHub.PortType.ColorSensor),
-                TechnicHub.PortState()
+                PortHub.PortState(type = PortHub.PortType.Motor, speed = 40),
+                PortHub.PortState(type = PortHub.PortType.Light, brightness = 75),
+                PortHub.PortState(type = PortHub.PortType.ColorSensor),
+                PortHub.PortState()
             ),
             couplingAB = Coupling.Off, couplingCD = Coupling.Off,
             hubLedColor = 3,

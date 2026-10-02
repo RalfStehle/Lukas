@@ -19,19 +19,18 @@ import de.project.lukas.R
 import de.project.lukas.model.Coupling
 import de.project.lukas.model.DevicesManager
 import de.project.lukas.model.HubLed
+import de.project.lukas.model.PortHub.PortState
+import de.project.lukas.model.PortHub.PortType
 import de.project.lukas.model.TrainHub
 import de.project.lukas.ui.RenameDialog
-import de.project.lukas.ui.theme.LedOrange
-import de.project.lukas.ui.theme.LightOrange
 import de.project.lukas.ui.theme.LukasTheme
-import de.project.lukas.ui.theme.MotorBlue
-import de.project.lukas.ui.theme.MotorBlueDark
 
 @Composable
 fun TrainHubCard(device: TrainHub, viewModel: DevicesManager) {
     val name by device.name.collectAsStateWithLifecycle()
     val battery by device.battery.collectAsStateWithLifecycle()
     val message by device.message.collectAsStateWithLifecycle()
+    val ports by device.ports.collectAsStateWithLifecycle()
     val maxSpeed by device.maxSpeed.collectAsStateWithLifecycle()
     val couplingAB by device.couplingAB.collectAsStateWithLifecycle()
     val hubLedColor by device.hubLedColor.collectAsStateWithLifecycle()
@@ -41,6 +40,7 @@ fun TrainHubCard(device: TrainHub, viewModel: DevicesManager) {
         name = name,
         battery = battery,
         message = message,
+        ports = ports,
         maxSpeed = maxSpeed,
         couplingAB = couplingAB,
         hubLedColor = hubLedColor,
@@ -53,6 +53,8 @@ fun TrainHubCard(device: TrainHub, viewModel: DevicesManager) {
         onDisconnect = { viewModel.removeDevice(device) },
         onSwitchOff = { viewModel.switchOffDevice(device) },
         onRename = { showRename = true },
+        onMoveUp = { viewModel.moveDevice(device, -1) },
+        onMoveDown = { viewModel.moveDevice(device, 1) },
         onSetSpeedLimit = device::setSpeedLimit,
         onSetCouplingAB = device::setCouplingAB,
         onSetHubLedColor = device::setHubLedColor
@@ -75,21 +77,24 @@ fun TrainHubCardContent(
     name: String,
     battery: Int,
     message: String,
+    ports: List<PortState>,
     maxSpeed: Int,
     couplingAB: Coupling,
     hubLedColor: Int?,
-    onSlower: () -> Unit,
-    onStop: () -> Unit,
-    onFaster: () -> Unit,
-    onDarker: () -> Unit,
-    onLightToggle: () -> Unit,
-    onBrighter: () -> Unit,
+    onSlower: (port: Int) -> Unit,
+    onStop: (port: Int) -> Unit,
+    onFaster: (port: Int) -> Unit,
+    onDarker: (port: Int) -> Unit,
+    onLightToggle: (port: Int) -> Unit,
+    onBrighter: (port: Int) -> Unit,
     onDisconnect: () -> Unit,
     onSwitchOff: () -> Unit,
     onRename: () -> Unit,
     onSetSpeedLimit: (Int) -> Unit,
     onSetCouplingAB: (Coupling) -> Unit,
-    onSetHubLedColor: (Int) -> Unit
+    onSetHubLedColor: (Int) -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
 ) {
     DeviceCardFrame(
         typeLabel = stringResource(R.string.label_train),
@@ -107,40 +112,32 @@ fun TrainHubCardContent(
                 onRename = onRename,
                 onSetSpeedLimit = onSetSpeedLimit,
                 onSetCouplingAB = onSetCouplingAB,
-                onSetHubLedColor = onSetHubLedColor
+                onSetHubLedColor = onSetHubLedColor,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown
             )
         }
     ) {
-        CardButtonRow {
-            CardButton(onSlower, MotorBlue, weight = 2f) {
-                CardIcon(
-                    R.drawable.ic_baseline_arrow_back_24,
-                    stringResource(R.string.button_slower)
-                )
-            }
-            CardButton(onStop, MotorBlueDark, weight = 1f) {
-                CardIcon(R.drawable.ic_outline_stop_24, stringResource(R.string.button_stop))
-            }
-            CardButton(onFaster, MotorBlue, weight = 2f) {
-                CardIcon(
-                    R.drawable.ic_baseline_arrow_forward_24,
-                    stringResource(R.string.button_faster)
-                )
-            }
+        // One row per port (or one for a coupled pair), same button widths as before and
+        // without labels: blue rows are motors, orange rows are lights, top row is port A.
+        val rows = portRows(ports, listOf(couplingAB)).filter {
+            it.state.type == PortType.Motor || it.state.type == PortType.Light
         }
-        Spacer(Modifier.height(6.dp))
-        CardButtonRow {
-            CardButton(onDarker, LightOrange, weight = 2f) {
-                CardIcon(R.drawable.ic_baseline_remove_24, stringResource(R.string.button_darker))
-            }
-            CardButton(onLightToggle, LedOrange, weight = 1f) {
-                CardIcon(
-                    R.drawable.ic_outline_lightbulb_24,
-                    stringResource(R.string.button_light_toggle)
+        if (rows.isEmpty()) NoPortsWarning()
+        rows.forEachIndexed { index, row ->
+            if (index > 0) Spacer(Modifier.height(6.dp))
+            CardButtonRow {
+                PortButtons(
+                    type = row.state.type,
+                    sideWeight = 2f,
+                    middleWeight = 1f,
+                    onSlower = { onSlower(row.port) },
+                    onStop = { onStop(row.port) },
+                    onFaster = { onFaster(row.port) },
+                    onDarker = { onDarker(row.port) },
+                    onLightToggle = { onLightToggle(row.port) },
+                    onBrighter = { onBrighter(row.port) }
                 )
-            }
-            CardButton(onBrighter, LightOrange, weight = 2f) {
-                CardIcon(R.drawable.ic_baseline_add_24, stringResource(R.string.button_brighter))
             }
         }
     }
@@ -162,7 +159,9 @@ private fun TrainHubMenu(
     onRename: () -> Unit,
     onSetSpeedLimit: (Int) -> Unit,
     onSetCouplingAB: (Coupling) -> Unit,
-    onSetHubLedColor: (Int) -> Unit
+    onSetHubLedColor: (Int) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
 ) {
     // Lives only while the menu is open, so it always reopens on the main page.
     var page by remember { mutableStateOf(TrainMenuPage.Main) }
@@ -199,12 +198,12 @@ private fun TrainHubMenu(
                 leadingColor = hubLedColor,
                 onClick = { page = TrainMenuPage.HubLight }
             )
+            MoveMenuItems(onMoveUp, onMoveDown)
         }
 
         TrainMenuPage.CouplingAB -> {
             SubmenuHeader(stringResource(R.string.menu_couple_ab), back)
-            // Both motors always run together on the Train Hub, so there is no "Off" here.
-            listOf(Coupling.Same, Coupling.Mirrored).forEach { option ->
+            Coupling.entries.forEach { option ->
                 OptionItem(couplingLabel(option), selected = option == couplingAB) {
                     dismiss()
                     onSetCouplingAB(option)
@@ -243,7 +242,11 @@ private fun TrainHubCardPreview() {
         TrainHubCardContent(
             name = "Train Hub #1",
             battery = 87,
-            message = "Blue (3)",
+            message = "A: 40   B: 0",
+            ports = listOf(
+                PortState(type = PortType.Motor, deviceId = 0x02, speed = 40),
+                PortState(type = PortType.Light, deviceId = 0x08, brightness = 100)
+            ),
             maxSpeed = 100,
             couplingAB = Coupling.Same,
             hubLedColor = 3,
@@ -257,14 +260,38 @@ private fun TrainHubCardPreview() {
 
 @Preview(showBackground = true, widthDp = 380)
 @Composable
-private fun TrainHubCardPreviewNoMessage() {
+private fun TrainHubCardCoupledPreview() {
     LukasTheme {
         TrainHubCardContent(
             name = "Train Hub #1",
             battery = 87,
-            message = "",
+            message = "Speed: 60",
+            ports = listOf(
+                PortState(type = PortType.Motor, deviceId = 0x02, speed = 60),
+                PortState(type = PortType.Motor, deviceId = 0x02, speed = -60)
+            ),
             maxSpeed = 60,
             couplingAB = Coupling.Mirrored,
+            hubLedColor = null,
+            onSlower = {}, onStop = {}, onFaster = {},
+            onDarker = {}, onLightToggle = {}, onBrighter = {},
+            onDisconnect = {}, onSwitchOff = {}, onRename = {},
+            onSetSpeedLimit = {}, onSetCouplingAB = {}, onSetHubLedColor = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 380)
+@Composable
+private fun TrainHubCardNoPortsPreview() {
+    LukasTheme {
+        TrainHubCardContent(
+            name = "Train Hub #1",
+            battery = 100,
+            message = "",
+            ports = List(TrainHub.PORT_COUNT) { PortState() },
+            maxSpeed = 100,
+            couplingAB = Coupling.Same,
             hubLedColor = null,
             onSlower = {}, onStop = {}, onFaster = {},
             onDarker = {}, onLightToggle = {}, onBrighter = {},

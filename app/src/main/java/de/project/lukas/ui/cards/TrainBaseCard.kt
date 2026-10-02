@@ -45,7 +45,9 @@ fun TrainBaseCard(device: TrainBase, viewModel: DevicesManager) {
         onSound4 = device::sound4,
         onDisconnect = { viewModel.removeDevice(device) },
         onSwitchOff = { viewModel.switchOffDevice(device) },
-        onRename = { showRename = true }
+        onRename = { showRename = true },
+        onMoveUp = { viewModel.moveDevice(device, -1) },
+        onMoveDown = { viewModel.moveDevice(device, 1) }
     )
 
     if (showRename) {
@@ -75,7 +77,9 @@ fun TrainBaseCardContent(
     onSound4: () -> Unit,
     onDisconnect: () -> Unit,
     onSwitchOff: () -> Unit,
-    onRename: () -> Unit
+    onRename: () -> Unit,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {}
 ) {
     DeviceCardFrame(
         typeLabel = stringResource(R.string.duplo),
@@ -95,6 +99,7 @@ fun TrainBaseCardContent(
                 dismiss()
                 onRename()
             })
+            MoveMenuItems(onMoveUp, onMoveDown)
         }
     ) {
         CardButtonRow {

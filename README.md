@@ -12,6 +12,11 @@ With this Android App you can...
 * Control Arduino-ESP32 if you have custom switches (using the Powered Up protocol).
 * Connect Lego remotes to train hubs, technic hubs or switches.
 
+## Download
+
+The ready-to-install app (APK) is available on the [Releases page](https://github.com/RalfStehle/Lukas/releases).
+Download the latest `Lukas-x.y.apk` on your Android phone and open it. Android asks once to allow installing apps from this source.
+
 ## Supported Hubs
 
 ### Train Hub 88009

@@ -45,3 +45,28 @@ abstract class Device {
 
     override fun toString(): String = _name.value
 }
+
+// ---- Settings shared by the hubs (options menus) ------------------------------------------
+
+/**
+ * How the two ports of a pair (A+B, C+D) work together: not coupled, same direction, or
+ * mirrored (the second motor turns the other way, e.g. for motors mounted back to back).
+ */
+enum class Coupling { Off, Same, Mirrored }
+
+/** Colours of a hub's status light, indexed by the LEGO colour number (0 = off). */
+object HubLed {
+    val COLORS = listOf(
+        "Off",
+        "Pink",
+        "Purple",
+        "Blue",
+        "Light blue",
+        "Cyan",
+        "Green",
+        "Yellow",
+        "Orange",
+        "Red",
+        "White"
+    )
+}

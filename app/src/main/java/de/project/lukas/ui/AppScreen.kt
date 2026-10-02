@@ -44,11 +44,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.project.lukas.R
+import de.project.lukas.model.Coupling
 import de.project.lukas.model.DevicesManager
 import de.project.lukas.model.Remote
 import de.project.lukas.model.RemoteController
+import de.project.lukas.model.TechnicHub
 import de.project.lukas.ui.cards.RemoteCardContent
 import de.project.lukas.ui.cards.SwitchCardContent
+import de.project.lukas.ui.cards.TechnicHubCardContent
 import de.project.lukas.ui.cards.TrainHubCardContent
 import de.project.lukas.ui.theme.ListBackground
 import de.project.lukas.ui.theme.LukasTheme
@@ -229,9 +232,27 @@ private fun SampleDevices() {
     ) {
         TrainHubCardContent(
             name = "Train Hub #1", battery = 87, message = "Blue (3)", maxSpeed = 100,
+            couplingAB = Coupling.Same, hubLedColor = 3,
             onSlower = {}, onStop = {}, onFaster = {},
-            onDarker = {}, onLedColor = {}, onBrighter = {},
-            onDisconnect = {}, onSwitchOff = {}, onRename = {}, onCycleSpeedLimit = {}
+            onDarker = {}, onLightToggle = {}, onBrighter = {},
+            onDisconnect = {}, onSwitchOff = {}, onRename = {},
+            onSetSpeedLimit = {}, onSetCouplingAB = {}, onSetHubLedColor = {}
+        )
+        TechnicHubCardContent(
+            name = "Technic Hub", battery = 92, message = "C: Blue · 4 cm",
+            imu = TechnicHub.Imu(tiltX = 3, tiltY = -12, tiltZ = 87, accZ = 0.98f),
+            ports = listOf(
+                TechnicHub.PortState(type = TechnicHub.PortType.Motor, speed = 40),
+                TechnicHub.PortState(type = TechnicHub.PortType.Light, brightness = 75),
+                TechnicHub.PortState(type = TechnicHub.PortType.ColorSensor),
+                TechnicHub.PortState()
+            ),
+            couplingAB = Coupling.Off, couplingCD = Coupling.Off,
+            hubLedColor = 3,
+            onSlower = {}, onStop = {}, onFaster = {},
+            onDarker = {}, onLightToggle = {}, onBrighter = {},
+            onDisconnect = {}, onSwitchOff = {}, onRename = {},
+            onSetCouplingAB = {}, onSetCouplingCD = {}, onSetHubLedColor = {}
         )
         SwitchCardContent(name = "Switch #1", onToggle1 = {
         }, onToggle2 = {}, onSwitchOff = {}, onServo = {})

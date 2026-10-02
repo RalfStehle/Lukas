@@ -46,8 +46,8 @@ import de.project.lukas.R
 
 /**
  * Shared card frame matching the original layout: a title row (type label + device name), an
- * optional battery/message row, and a body of controls. The context menu opens on long-press,
- * just like the original `setOnCreateContextMenuListener`.
+ * optional battery/message row, optional extra [info] rows, and a body of controls. The context
+ * menu opens on long-press, just like the original `setOnCreateContextMenuListener`.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -57,6 +57,7 @@ fun DeviceCardFrame(
     battery: Int?,
     message: String?,
     menu: @Composable (dismiss: () -> Unit) -> Unit,
+    info: (@Composable ColumnScope.() -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -112,6 +113,12 @@ fun DeviceCardFrame(
                             }
                         }
                     }
+                }
+
+                // Optional extra status rows below the battery row (e.g. the Technic hub's IMU).
+                if (info != null) {
+                    Spacer(Modifier.height(4.dp))
+                    info.invoke(this)
                 }
 
                 Spacer(Modifier.height(10.dp))

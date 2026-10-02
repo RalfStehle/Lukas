@@ -40,4 +40,14 @@
     <string name="setup_servo">Setup Servo</string>
     <string name="rename">Rename</string>
     <string name="duplo">Duplo</string>
+    <string name="label_technic">Technic</string>
+    <string name="label_tilt">Tilt</string>
+    <string name="label_accel">Accel</string>
+    <string name="menu_couple_ab">Couple A+B</string>
+    <string name="menu_couple_cd">Couple C+D</string>
+    <string name="menu_hub_light">Hub light</string>
+    <string name="coupling_off">Off</string>
+    <string name="coupling_same">Same direction</string>
+    <string name="coupling_mirrored">Mirrored</string>
+    <string name="button_light_toggle">Light on/off</string>
 </resources>

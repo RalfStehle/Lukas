@@ -25,6 +25,21 @@ object LegoProtocol {
     fun activatePortMode(port: Byte): ByteArray =
         byteArrayOf(0x41, port, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01)
 
+    /**
+     * Port Input Format Setup (Single): subscribes to [mode] on [port]. The hub only reports
+     * when the value changed by at least [delta] (32-bit little endian).
+     */
+    fun portInputFormatSetup(port: Byte, mode: Byte, delta: Int): ByteArray = byteArrayOf(
+        0x41,
+        port,
+        mode,
+        (delta and 0xFF).toByte(),
+        ((delta shr 8) and 0xFF).toByte(),
+        ((delta shr 16) and 0xFF).toByte(),
+        ((delta shr 24) and 0xFF).toByte(),
+        0x01 // notifications enabled
+    )
+
     /** Enables battery level reports. */
     val activateBatteryReports: ByteArray = byteArrayOf(0x01, 0x06, 0x02)
 

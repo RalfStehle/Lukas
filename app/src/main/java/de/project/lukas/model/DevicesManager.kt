@@ -48,6 +48,7 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
 
             val context = getApplication<Application>()
             when {
+                TechnicHub.canConnect(result) -> addDevice(TechnicHub(context, bluetoothDevice))
                 TrainHub.canConnect(result) -> addDevice(TrainHub(context, bluetoothDevice))
                 TrainBase.canConnect(result) -> addDevice(TrainBase(context, bluetoothDevice))
                 Remote.canConnect(result) -> addDevice(Remote(context, bluetoothDevice))
@@ -94,6 +95,7 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
             when (device) {
                 is TrainHub -> device.motorStop()
                 is TrainBase -> device.motorStop()
+                is TechnicHub -> device.motorStop()
             }
         }
     }

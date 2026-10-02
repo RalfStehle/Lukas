@@ -16,10 +16,12 @@ import de.project.lukas.model.Device
 import de.project.lukas.model.DevicesManager
 import de.project.lukas.model.Remote
 import de.project.lukas.model.Switch
+import de.project.lukas.model.TechnicHub
 import de.project.lukas.model.TrainBase
 import de.project.lukas.model.TrainHub
 import de.project.lukas.ui.cards.RemoteCard
 import de.project.lukas.ui.cards.SwitchCard
+import de.project.lukas.ui.cards.TechnicHubCard
 import de.project.lukas.ui.cards.TrainBaseCard
 import de.project.lukas.ui.cards.TrainHubCard
 import de.project.lukas.ui.theme.ListBackground
@@ -41,6 +43,7 @@ fun DevicesGrid(devices: List<Device>, viewModel: DevicesManager) {
             when (device) {
                 is TrainHub -> TrainHubCard(device, viewModel)
                 is TrainBase -> TrainBaseCard(device, viewModel)
+                is TechnicHub -> TechnicHubCard(device, viewModel)
                 is Switch -> SwitchCard(device, viewModel)
                 is Remote -> Unit
             }

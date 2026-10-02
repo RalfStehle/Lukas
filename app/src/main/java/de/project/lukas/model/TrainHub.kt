@@ -33,6 +33,14 @@ class TrainHub(context: Context, private val device: BluetoothDevice) : Device()
     private val _maxSpeed = MutableStateFlow(100)
     val maxSpeed: StateFlow<Int> = _maxSpeed.asStateFlow()
 
+    /** Same direction (default) or mirrored; mirroring only applies when A and B are motors. */
+    private val _couplingAB = MutableStateFlow(Coupling.Same)
+    val couplingAB: StateFlow<Coupling> = _couplingAB.asStateFlow()
+
+    /** Colour index (0..10, see [HubLed.COLORS]) of the hub's status light; null until chosen. */
+    private val _hubLedColor = MutableStateFlow<Int?>(null)
+    val hubLedColor: StateFlow<Int?> = _hubLedColor.asStateFlow()
+
     val motorController: RemoteController = MotorController(this)
     val lightController: RemoteController = LightController(this)
 
@@ -168,19 +176,29 @@ class TrainHub(context: Context, private val device: BluetoothDevice) : Device()
         }
     }
 
-    fun setLedColorHub() {
-        currentColor++
-        if (currentColor == 11) currentColor = 0
-        send(LegoProtocol.setColor(0x32, currentColor.toByte()))
+    /** Steps the hub's status light to the next colour (used by the remote). */
+    fun setLedColorHub() = setHubLedColor((currentColor + 1) % HubLed.COLORS.size)
+
+    /** Sets the hub's status light to one of the [HubLed.COLORS] (0 = off). */
+    fun setHubLedColor(color: Int) {
+        currentColor = color
+        _hubLedColor.value = color
+        send(LegoProtocol.setColor(0x32, color.toByte()))
     }
 
     fun lightDarker() {
-        if (currentBrightness > -100) currentBrightness -= 25
+        if (currentBrightness > 0) currentBrightness -= 25
         updateBrightness()
     }
 
     fun lightBrighter() {
         if (currentBrightness < 100) currentBrightness += 25
+        updateBrightness()
+    }
+
+    /** Switches the light fully on, or off if it is already lit. */
+    fun lightToggle() {
+        currentBrightness = if (currentBrightness > 0) 0 else 100
         updateBrightness()
     }
 
@@ -210,12 +228,9 @@ class TrainHub(context: Context, private val device: BluetoothDevice) : Device()
         updateSpeed()
     }
 
-    fun cycleSpeedLimit() {
-        _maxSpeed.value = when (_maxSpeed.value) {
-            100 -> 80
-            80 -> 60
-            else -> 100
-        }
+    /** Limits the motor speed to [limit] percent (100, 80 or 60 in the options menu). */
+    fun setSpeedLimit(limit: Int) {
+        _maxSpeed.value = limit
         currentSpeed = currentSpeed.coerceIn(-_maxSpeed.value, _maxSpeed.value)
         updateSpeed()
     }
@@ -224,7 +239,19 @@ class TrainHub(context: Context, private val device: BluetoothDevice) : Device()
         setMessage("Speed: $currentSpeed")
         val speed = LegoHelper.mapSpeed(currentSpeed)
         if (portA == PortType.Motor) send(LegoProtocol.setSpeed(0x00, speed))
-        if (portB == PortType.Motor) send(LegoProtocol.setSpeed(0x01, speed))
+        if (portB == PortType.Motor) {
+            // Mirrored: the second motor turns the other way (only if both ports are motors).
+            val mirrored = _couplingAB.value == Coupling.Mirrored && portA == PortType.Motor
+            val speedB = if (mirrored) LegoHelper.mapSpeed(-currentSpeed) else speed
+            send(LegoProtocol.setSpeed(0x01, speedB))
+        }
+    }
+
+    fun setCouplingAB(coupling: Coupling) {
+        if (_couplingAB.value == coupling) return
+        // For safety the train stops whenever the coupling changes (no sudden reversing).
+        _couplingAB.value = coupling
+        motorStop()
     }
 
     fun rename(name: String) {

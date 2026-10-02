@@ -33,6 +33,7 @@ import de.project.lukas.model.DevicesManager
 import de.project.lukas.model.Remote
 import de.project.lukas.model.RemoteController
 import de.project.lukas.model.Switch
+import de.project.lukas.model.TechnicHub
 import de.project.lukas.model.TrainBase
 import de.project.lukas.model.TrainHub
 import de.project.lukas.ui.RenameDialog
@@ -61,6 +62,7 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
                         add(device.motorController)
                         add(device.lightController)
                     }
+                    is TechnicHub -> addAll(device.portControllers)
                     is Switch -> add(device.controller)
                 }
             }

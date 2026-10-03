@@ -10,29 +10,34 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -46,10 +51,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.project.lukas.R
 import de.project.lukas.model.Coupling
 import de.project.lukas.model.DevicesManager
+import de.project.lukas.model.IrBridge
 import de.project.lukas.model.PortHub
+import de.project.lukas.model.PowerFunctionsIrSender
 import de.project.lukas.model.Remote
 import de.project.lukas.model.RemoteController
 import de.project.lukas.model.TechnicHub
+import de.project.lukas.ui.cards.PowerFunctionsIrSenderCardContent
 import de.project.lukas.ui.cards.RemoteCardContent
 import de.project.lukas.ui.cards.SwitchCardContent
 import de.project.lukas.ui.cards.TechnicHubCardContent
@@ -110,8 +118,20 @@ fun AppScreen(viewModel: DevicesManager = viewModel()) {
         onScan = { onScanClick() },
         onStopScan = { viewModel.stopScanning() },
         onStopAll = { viewModel.stopAllTrains() },
+        canAddIrSender = devices.count { it is PowerFunctionsIrSender } < PowerFunctionsIrSender.CHANNEL_COUNT,
+        onAddIrSender = { viewModel.addIrSender() },
+        // The ESP32 with the IR diode has no card of its own, only this menu entry.
+        irBridgeName = devices.filterIsInstance<IrBridge>().firstOrNull()?.name?.value,
+        onDisconnectIrBridge = {
+            devices.filterIsInstance<IrBridge>().forEach { viewModel.removeDevice(it) }
+        },
         devicesContent = {
-            DevicesGrid(devices = devices.filter { it !is Remote }, viewModel = viewModel)
+            DevicesGrid(
+                devices = devices.filter { it !is Remote && it !is IrBridge },
+                // The IR channel cards send through the ESP32 found by the Bluetooth scan.
+                bridgeConnected = devices.any { it is IrBridge },
+                viewModel = viewModel
+            )
         },
         remotesContent = {
             RemotesList(
@@ -136,6 +156,10 @@ fun AppScreenContent(
     onStopScan: () -> Unit,
     onStopAll: () -> Unit,
     modifier: Modifier = Modifier,
+    canAddIrSender: Boolean = true,
+    onAddIrSender: () -> Unit = {},
+    irBridgeName: String? = null,
+    onDisconnectIrBridge: () -> Unit = {},
     initialPage: Int = 0,
     devicesContent: @Composable () -> Unit,
     remotesContent: @Composable () -> Unit
@@ -154,20 +178,15 @@ fun AppScreenContent(
                 ),
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    val white = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                    if (isScanning) {
-                        TextButton(onClick = onStopScan, colors = white) {
-                            Icon(painterResource(R.drawable.ic_outline_stop_24), null)
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.label_scan_stop))
-                        }
-                    } else {
-                        TextButton(onClick = onScan, colors = white) {
-                            Icon(painterResource(R.drawable.ic_baseline_bluetooth_24), null)
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.label_scan))
-                        }
-                    }
+                    AppMenu(
+                        isScanning = isScanning,
+                        canAddIrSender = canAddIrSender,
+                        onScan = onScan,
+                        onStopScan = onStopScan,
+                        onAddIrSender = onAddIrSender,
+                        irBridgeName = irBridgeName,
+                        onDisconnectIrBridge = onDisconnectIrBridge
+                    )
                 }
             )
         },
@@ -223,6 +242,71 @@ fun AppScreenContent(
     }
 }
 
+/** Classic three-dot menu at the top right: Bluetooth scan, IR channels and the IR sender (ESP32). */
+@Composable
+private fun AppMenu(
+    isScanning: Boolean,
+    canAddIrSender: Boolean,
+    onScan: () -> Unit,
+    onStopScan: () -> Unit,
+    onAddIrSender: () -> Unit,
+    irBridgeName: String?,
+    onDisconnectIrBridge: () -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.menu_header))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (isScanning) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.label_scan_stop)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_outline_stop_24), null) },
+                    onClick = {
+                        open = false
+                        onStopScan()
+                    }
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.label_scan)) },
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_baseline_bluetooth_24), null)
+                    },
+                    onClick = {
+                        open = false
+                        onScan()
+                    }
+                )
+            }
+            // Greyed out once all four channels have a card.
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_add_ir)) },
+                leadingIcon = {
+                    Icon(painterResource(R.drawable.ic_outline_settings_remote_24), null)
+                },
+                enabled = canAddIrSender,
+                onClick = {
+                    open = false
+                    onAddIrSender()
+                }
+            )
+            // Only while the ESP32 is connected.
+            if (irBridgeName != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.menu_disconnect_ir, irBridgeName)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_outline_stop_24), null) },
+                    onClick = {
+                        open = false
+                        onDisconnectIrBridge()
+                    }
+                )
+            }
+        }
+    }
+}
+
 // ---- Previews ----------------------------------------------------------------------------------
 
 @Composable
@@ -261,6 +345,16 @@ private fun SampleDevices() {
         )
         SwitchCardContent(name = "Switch #1", onToggle1 = {
         }, onToggle2 = {}, onSwitchOff = {}, onServo = {})
+        PowerFunctionsIrSenderCardContent(
+            name = "Channel 1", channel = 1,
+            levels = PowerFunctionsIrSender.Levels(red = 3, blue = 3),
+            mode = PowerFunctionsIrSender.Mode.Separate,
+            reversedRed = false, reversedBlue = true,
+            bridgeConnected = true, sendFailed = false,
+            freeChannels = { listOf(1, 2, 3, 4) },
+            onSlower = {}, onStop = {}, onFaster = {},
+            onSetChannel = {}, onSetMode = {}, onToggleReversed = {}, onRemove = {}
+        )
     }
 }
 

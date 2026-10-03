@@ -9,6 +9,7 @@ import android.bluetooth.le.ScanResult
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import de.project.lukas.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,11 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
         prefs.getString(KEY_ORDER, null)?.split(',')?.filter { it.isNotEmpty() }?.toMutableList()
             ?: mutableListOf()
 
+    init {
+        // IR senders cannot be found by a scan, so the added ones are restored at start.
+        loadIrSenders()
+    }
+
     val isBluetoothEnabled: Boolean
         get() = bluetoothAdapter?.isEnabled == true
 
@@ -60,6 +66,7 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
                 TrainBase.canConnect(result) -> addDevice(TrainBase(context, bluetoothDevice))
                 Remote.canConnect(result) -> addDevice(Remote(context, bluetoothDevice))
                 Switch.canConnect(result) -> addDevice(Switch(context, bluetoothDevice))
+                IrBridge.canConnect(result) -> addDevice(IrBridge(context, bluetoothDevice))
             }
         }
     }
@@ -90,6 +97,98 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
     fun removeDevice(device: Device) {
         device.disconnect()
         detach(device)
+        if (device is PowerFunctionsIrSender) {
+            order.remove(device.address)
+            saveOrder()
+            saveIrSenders()
+        }
+    }
+
+    // ---- LEGO Power Functions IR senders ------------------------------------------------------
+
+    private fun irSenders() = _devices.value.filterIsInstance<PowerFunctionsIrSender>()
+
+    /** Channels not used by another IR sender; [except] keeps its own channel selectable. */
+    fun freeIrChannels(except: PowerFunctionsIrSender? = null): List<Int> {
+        val used = irSenders().filter { it != except }.map { it.channel.value }
+        return (1..PowerFunctionsIrSender.CHANNEL_COUNT).filter { it !in used }
+    }
+
+    /** Adds an IR sender on the next free channel (at most one per channel, i.e. four). */
+    fun addIrSender() {
+        val channel = freeIrChannels().firstOrNull() ?: return
+        addDevice(
+            createIrSender(
+                "ir-${System.currentTimeMillis()}", channel, false, false,
+                PowerFunctionsIrSender.Mode.Separate
+            )
+        )
+        saveIrSenders()
+    }
+
+    fun setIrChannel(sender: PowerFunctionsIrSender, channel: Int) {
+        if (channel !in freeIrChannels(except = sender)) return
+        sender.setChannel(channel)
+        saveIrSenders()
+    }
+
+    fun setIrMode(sender: PowerFunctionsIrSender, mode: PowerFunctionsIrSender.Mode) {
+        sender.setMode(mode)
+        saveIrSenders()
+    }
+
+    fun toggleIrReversed(sender: PowerFunctionsIrSender, output: PowerFunctionsIrSender.Output) {
+        sender.toggleReversed(output)
+        saveIrSenders()
+    }
+
+    private fun createIrSender(
+        id: String,
+        channel: Int,
+        reversedRed: Boolean,
+        reversedBlue: Boolean,
+        mode: PowerFunctionsIrSender.Mode
+    ) = PowerFunctionsIrSender(
+        address = id,
+        channel = channel,
+        reversedRed = reversedRed,
+        reversedBlue = reversedBlue,
+        mode = mode,
+        transport = { channel, red, blue ->
+            _devices.value.filterIsInstance<IrBridge>().firstOrNull()
+                ?.send(channel, red, blue) ?: false
+        },
+        nameFor = { getApplication<Application>().getString(R.string.ir_channel_name, it) },
+        scope = viewModelScope
+    )
+
+    /** Stored as "id,channel,reversedRed,reversedBlue,mode" entries separated by ';'. */
+    private fun loadIrSenders() {
+        prefs.getString(KEY_IR_SENDERS, null)
+            ?.split(';')
+            ?.mapNotNull { entry ->
+                val parts = entry.split(',')
+                val channel = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+                createIrSender(
+                    id = parts[0],
+                    channel = channel,
+                    reversedRed = parts.getOrNull(2) == "1",
+                    reversedBlue = parts.getOrNull(3) == "1",
+                    mode = PowerFunctionsIrSender.Mode.entries
+                        .firstOrNull { it.name == parts.getOrNull(4) }
+                        ?: PowerFunctionsIrSender.Mode.Separate
+                )
+            }
+            ?.forEach { addDevice(it) }
+    }
+
+    private fun saveIrSenders() {
+        val value = irSenders().joinToString(";") {
+            val red = if (it.reversedRed.value) 1 else 0
+            val blue = if (it.reversedBlue.value) 1 else 0
+            "${it.address},${it.channel.value},$red,$blue,${it.mode.value.name}"
+        }
+        prefs.edit().putString(KEY_IR_SENDERS, value).apply()
     }
 
     fun switchOffDevice(device: Device) {
@@ -120,6 +219,7 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
             when (device) {
                 is PortHub -> device.motorStop() // Train Hub and Technic Hub
                 is TrainBase -> device.motorStop()
+                is PowerFunctionsIrSender -> device.stopAll()
             }
         }
     }
@@ -163,5 +263,6 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
         private const val SCAN_DURATION_MS = 20_000L
         private const val PREFS_NAME = "lukas"
         private const val KEY_ORDER = "device_order"
+        private const val KEY_IR_SENDERS = "ir_senders"
     }
 }

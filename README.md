@@ -10,6 +10,7 @@ With this Android App you can...
 * Control one or multiple Technic Hubs 88012.
 * Control the Duplo Train (Duplo Train Base) incl. sounds and light.
 * Control Arduino-ESP32 if you have custom switches (using the Powered Up protocol).
+* Control older LEGO Power Functions models (IR receiver 8884) via an ESP32 with an IR diode.
 * Connect Lego remotes to train hubs, technic hubs or switches.
 
 ## Download
@@ -39,11 +40,30 @@ Download the latest `Lukas-x.y.apk` on your Android phone and open it. Android a
   * Couple A+B and C+D: off, same direction or mirrored
   * Choose the color of the hub light
 
+### LEGO Power Functions (IR)
+
+Older Power Functions models are controlled by infrared. Lukas sends the commands by Bluetooth to an ESP32 with an IR diode (ESPHome), which turns them into the IR signal of the LEGO remote 8879.
+
+* The ESP32 is found by *Scan & Connect*; it has no card of its own and is disconnected from the app menu
+* IR receivers cannot be detected, so each channel 1–4 is added from the app menu (*Add IR channel*); every channel has its own colour mark
+* Each output (red / blue) has 7 speed steps forwards and backwards; the receiver keeps the speed until the next command
+* Both outputs are always sent together, so both motors start at the same time
+* Options menu:
+  * Channel 1–4 (only free channels can be chosen)
+  * Mode:
+    * *Separate outputs*: one row for red, one for blue (two motors, or motor and light)
+    * *Synchronize motors*: one row drives both motors together
+    * *Navigation mode* for tracked vehicles: one row for speed, one for steering. While driving, every steering step makes the inner track one step slower; standing still, the vehicle turns on the spot
+  * Reverse red / reverse blue, e.g. for a motor built in backwards
+* With a Powered Up remote in navigation mode: one side for speed, the other side for steering, red button stops both motors, a short press on the green button drives straight on
+
+The ESPHome package for the ESP32 is in [esphome/lego_pf.yaml](esphome/lego_pf.yaml).
+
 ## Connect Remotes
 
 This app also works as a mediator between remotes and hubs. Instead of connecting remotes directly to the train you can decide which train is controlled by which remote with this app. This is helpful if multiple people play with trains and you want to control which person controls which train (e.g. if your kids are fighting to control the cool train).
 
-Each port A–D of a Technic Hub can be assigned to a remote separately.
+Each port A–D of a Technic Hub can be assigned to a remote separately, as well as each Power Functions IR channel.
 
 For emergencies there is also a button to stop all trains and motors immediately.
 
@@ -51,6 +71,7 @@ For emergencies there is also a button to stop all trains and motors immediately
 
 <img src="Screenshot_Devices.jpg" width="300">
 <img src="Screenshot_Remotes.jpg" width="300">
+<img src="Screenshot_IR.jpg" width="300">
 
 ## Links
 

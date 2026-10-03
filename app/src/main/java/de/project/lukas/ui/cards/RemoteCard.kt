@@ -32,6 +32,7 @@ import de.project.lukas.R
 import de.project.lukas.model.Device
 import de.project.lukas.model.DevicesManager
 import de.project.lukas.model.PortHub
+import de.project.lukas.model.PowerFunctionsIrSender
 import de.project.lukas.model.Remote
 import de.project.lukas.model.RemoteController
 import de.project.lukas.model.Switch
@@ -58,7 +59,12 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
         }
     }
 
-    val controllers = remember(allDevices, hubStates) {
+    // Mode of the IR channels: "Synchronize motors" offers only one controller instead of two.
+    val irModes = allDevices.filterIsInstance<PowerFunctionsIrSender>().associateWith { sender ->
+        key(sender.address) { sender.mode.collectAsStateWithLifecycle().value }
+    }
+
+    val controllers = remember(allDevices, hubStates, irModes) {
         buildList {
             add(RemoteController.Noop)
             allDevices.forEach { device ->
@@ -74,6 +80,12 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
                         add(device.lightController)
                     }
                     is Switch -> add(device.controller)
+                    is PowerFunctionsIrSender ->
+                        if (irModes[device] == PowerFunctionsIrSender.Mode.Synchronized) {
+                            add(device.controllers.first())
+                        } else {
+                            addAll(device.controllers)
+                        }
                 }
             }
         }

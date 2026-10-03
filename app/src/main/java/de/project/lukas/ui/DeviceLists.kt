@@ -14,11 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.project.lukas.model.Device
 import de.project.lukas.model.DevicesManager
+import de.project.lukas.model.PowerFunctionsIrSender
 import de.project.lukas.model.Remote
 import de.project.lukas.model.Switch
 import de.project.lukas.model.TechnicHub
 import de.project.lukas.model.TrainBase
 import de.project.lukas.model.TrainHub
+import de.project.lukas.ui.cards.PowerFunctionsIrSenderCard
 import de.project.lukas.ui.cards.RemoteCard
 import de.project.lukas.ui.cards.SwitchCard
 import de.project.lukas.ui.cards.TechnicHubCard
@@ -31,7 +33,7 @@ private fun listBackground() =
     if (isSystemInDarkTheme()) MaterialTheme.colorScheme.background else ListBackground
 
 @Composable
-fun DevicesGrid(devices: List<Device>, viewModel: DevicesManager) {
+fun DevicesGrid(devices: List<Device>, bridgeConnected: Boolean, viewModel: DevicesManager) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 300.dp),
         modifier = Modifier.fillMaxSize().background(listBackground()),
@@ -45,6 +47,8 @@ fun DevicesGrid(devices: List<Device>, viewModel: DevicesManager) {
                 is TrainBase -> TrainBaseCard(device, viewModel)
                 is TechnicHub -> TechnicHubCard(device, viewModel)
                 is Switch -> SwitchCard(device, viewModel)
+                is PowerFunctionsIrSender ->
+                    PowerFunctionsIrSenderCard(device, bridgeConnected, viewModel)
                 is Remote -> Unit
             }
         }

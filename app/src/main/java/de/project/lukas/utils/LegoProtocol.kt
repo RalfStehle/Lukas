@@ -43,6 +43,9 @@ object LegoProtocol {
     /** Enables battery level reports. */
     val activateBatteryReports: ByteArray = byteArrayOf(0x01, 0x06, 0x02)
 
+    /** Enables reports of the hub's own (green) button, used for the remote's green button. */
+    val activateButtonReports: ByteArray = byteArrayOf(0x01, 0x02, 0x02)
+
     /** Enables attached-port (device) reports. */
     val activatePortReports: ByteArray = byteArrayOf(0x03, 0x00, 0x04)
 

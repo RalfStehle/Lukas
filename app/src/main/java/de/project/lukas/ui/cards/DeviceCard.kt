@@ -69,6 +69,8 @@ fun DeviceCardFrame(
     message: String?,
     menu: @Composable (dismiss: () -> Unit) -> Unit,
     info: (@Composable ColumnScope.() -> Unit)? = null,
+    typeLeading: (@Composable () -> Unit)? = null,
+    badge: String? = null,
     body: @Composable ColumnScope.() -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -88,17 +90,28 @@ fun DeviceCardFrame(
         ) {
             Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = typeLabel,
-                        fontSize = 20.sp,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        // Optional marker in front of the type label (e.g. IR channel colour).
+                        if (typeLeading != null) {
+                            typeLeading()
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(text = typeLabel, fontSize = 20.sp)
+                    }
                     Text(
                         text = name,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(2f)
                     )
+                    // Optional short status in front of the menu (e.g. the IR channel's mode).
+                    if (badge != null) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF616161)
+                        )
+                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(

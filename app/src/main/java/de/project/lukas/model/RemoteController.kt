@@ -9,6 +9,9 @@ interface RemoteController {
     fun down(remote: Remote)
     fun middle(remote: Remote)
 
+    /** Green button in the middle of the remote; acts on both sides' devices. */
+    fun green(remote: Remote) {}
+
     /** Snapshot label for the selection dropdowns. */
     val displayName: String
 
@@ -70,6 +73,31 @@ class PortController(private val device: PortHub, private val port: Int) : Remot
                 else -> "Port"
             }
             return "$kind ${device.name.value} ${device.portLabel(port)}"
+        }
+}
+
+/** Drives one row of a LEGO Power Functions IR channel card: an output, speed or steering. */
+class IrOutputController(
+    private val device: PowerFunctionsIrSender,
+    private val output: PowerFunctionsIrSender.Output
+) : RemoteController {
+    override fun up(remote: Remote) = device.faster(output)
+    override fun down(remote: Remote) = device.slower(output)
+    override fun middle(remote: Remote) = device.remoteStop(output)
+
+    /** Navigation mode: straight on (steering back to 0), speed stays. */
+    override fun green(remote: Remote) = device.straightOn()
+
+    /** Short, so it fits the remote card: e.g. "IR 1 red", "IR 1 both", "IR 1 speed" */
+    override val displayName: String
+        get() {
+            val top = output == PowerFunctionsIrSender.Output.Red
+            val role = when (device.mode.value) {
+                PowerFunctionsIrSender.Mode.Separate -> if (top) "red" else "blue"
+                PowerFunctionsIrSender.Mode.Synchronized -> "both"
+                PowerFunctionsIrSender.Mode.Navigation -> if (top) "speed" else "steering"
+            }
+            return "IR ${device.channel.value} $role"
         }
 }
 

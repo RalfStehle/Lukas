@@ -53,4 +53,24 @@
     <string name="menu_move_up">Move up</string>
     <string name="menu_move_down">Move down</string>
     <string name="label_no_ports">No motor or light connected</string>
-</resources>
+    <string name="label_ir">IR</string>
+    <string name="ir_channel_name">Channel %1$d</string>
+    <string name="menu_ir_channel">Channel</string>
+    <string name="menu_ir_reverse_red">Reverse red</string>
+    <string name="menu_ir_reverse_blue">Reverse blue</string>
+    <string name="menu_remove">Remove</string>
+    <string name="menu_ir_mode">Mode</string>
+    <string name="ir_mode_separate">Separate outputs</string>
+    <string name="ir_mode_sync">Synchronize motors</string>
+    <string name="ir_mode_navigation">Navigation mode</string>
+    <string name="ir_mode_short_normal">Normal-Mode</string>
+    <string name="ir_mode_short_sync">Sync-Mode</string>
+    <string name="ir_mode_short_nav">Nav-Mode</string>
+    <string name="button_left">Left</string>
+    <string name="button_right">Right</string>
+    <string name="button_straight">Straight on</string>
+    <string name="menu_add_ir">Add IR channel</string>
+    <string name="menu_disconnect_ir">Disconnect %1$s</string>
+    <string name="ir_no_bridge">No IR sender connected – Scan &amp; Connect</string>
+    <string name="ir_send_failed">Sending failed – IR sender asleep? Move it briefly.</string>
+</resources>

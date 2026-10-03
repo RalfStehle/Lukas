@@ -1,0 +1,100 @@
+# lego_pf.yaml – Lego Power Functions (IR), Funktion wie Fernbedienung 8879
+# Ablage: /homeassistant/esphome/packages/lego_pf.yaml
+# Eingebunden in esp32c6-ir.yaml über:
+#   packages:
+#     lego: !include packages/lego_pf.yaml
+#
+# Ein Befehl besteht immer aus drei Werten:
+#   channel: 1-4 (Kanalschalter am Lego-Empfänger 8884)
+#   red:     -7 … +7  Ausgang Rot  (Motor: Richtung + Stufe, Licht: Helligkeit)
+#   blue:    -7 … +7  Ausgang Blau (Motor: Richtung + Stufe, Licht: Helligkeit)
+#            0 = Stopp / aus
+#
+# Zwei Wege, einen Befehl zu senden – beide landen im selben Skript "lego_send":
+#   1. Bluetooth (App "Lukas"): 3 Bytes [channel, red, blue] an die Characteristic
+#      4c45474f-4952-4c55-4b41-530000000001 schreiben (red/blue als signed Byte)
+#   2. Home Assistant: Aktion esphome.esp32c6_ir_send_lego (z. B. für Tests)
+#
+# Beide Ausgänge werden in einer Sendung abwechselnd je 5 x übertragen
+# (Single Output PWM, 38 kHz). Dadurch laufen z. B. beide Ketten eines
+# Fahrzeugs gleichzeitig an. Der Empfänger hält die Werte bis zum nächsten Befehl.
+#
+# Voraussetzung in der Haupt-YAML: remote_transmitter mit id "ir_tx"
+# und Skript "start_one_hour_timer".
+
+globals:
+  # Toggle-Bit je Kanal (geht bei Deep Sleep verloren, unkritisch)
+  - id: lego_toggle
+    type: std::array<bool, 4>
+    initial_value: '{false, false, false, false}'
+
+# --- Bluetooth-Empfang für die App "Lukas" ---
+# Bluetooth ist an, solange der ESP wach ist (im Deep Sleep ist ohnehin alles aus).
+esp32_ble_server:
+  manufacturer: "Lukas Lego IR"
+  services:
+    - uuid: 4c45474f-4952-4c55-4b41-530000000000
+      advertise: true   # Lukas erkennt den IR-Sender beim Scan an dieser UUID
+      characteristics:
+        - id: lego_command
+          uuid: 4c45474f-4952-4c55-4b41-530000000001
+          write: true
+          on_write:
+            then:
+              - lambda: |-
+                  if (x.size() < 3) return;
+                  id(lego_send)->execute(x[0], (int8_t) x[1], (int8_t) x[2]);
+
+# --- Home-Assistant-Aktion (gleicher Befehl, z. B. zum Testen) ---
+api:
+  actions:
+    - action: send_lego
+      variables:
+        channel: int   # 1-4
+        red: int       # -7 … +7
+        blue: int      # -7 … +7
+      then:
+        - lambda: 'id(lego_send)->execute(channel, red, blue);'
+
+# --- Gemeinsames Senden ---
+script:
+  - id: lego_send
+    mode: queued      # Befehle nacheinander senden, damit sich nichts überschneidet
+    max_runs: 5
+    parameters:
+      channel: int
+      red: int
+      blue: int
+    then:
+      - script.execute: start_one_hour_timer
+      - lambda: |-
+          int ch = std::clamp<int>(channel, 1, 4) - 1;
+          id(lego_toggle)[ch] = !id(lego_toggle)[ch];
+          uint8_t n1 = (id(lego_toggle)[ch] << 3) | ch;   // Toggle + Kanal
+
+          auto call = id(ir_tx).transmit();
+          auto *d = call.get_data();
+          d->set_carrier_frequency(38000);
+
+          auto add_msg = [&](int out, int value) {
+            int sp = std::clamp<int>(value, -7, 7);
+            uint8_t n2 = 0x4 | (out & 1);                 // Single Output PWM, Ausgang
+            uint8_t n3 = sp >= 0 ? sp : 16 + sp;          // -1 → 15 … -7 → 9
+            uint8_t n4 = 0xF ^ n1 ^ n2 ^ n3;              // Prüfsumme (LRC)
+            uint16_t msg = (n1 << 12) | (n2 << 8) | (n3 << 4) | n4;
+            d->mark(158); d->space(1026);                 // Startbit
+            for (int i = 15; i >= 0; i--) {
+              d->mark(158);
+              d->space(((msg >> i) & 1) ? 553 : 263);
+            }
+            d->mark(158);                                 // Stoppbit
+            d->space(20000);                              // 20 ms Pause
+          };
+
+          for (int r = 0; r < 5; r++) {
+            add_msg(0, red);
+            add_msg(1, blue);
+          }
+          call.perform();
+      # Sendung dauert ca. 300 ms; erst danach darf der nächste Befehl starten
+      - delay: 320ms

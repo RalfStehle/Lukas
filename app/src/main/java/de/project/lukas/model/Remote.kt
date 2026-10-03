@@ -94,8 +94,15 @@ class Remote(context: Context, private val device: BluetoothDevice) : Device() {
     }
 
     private fun parseDeviceInfo(value: ByteArray) {
-        if (value[1].toInt() == 0x06) {
-            setBattery(value[3].toInt())
+        if (value.size < 4) return
+        when (value[1].toInt()) {
+            0x06 -> setBattery(value[3].toInt())
+            // Green button: 0x01 0x02 0x06 <1 = pressed, 0 = released>. A short press only;
+            // holding it switches the remote off as usual.
+            0x02 -> if (value[2].toInt() == 0x06 && value[3].toInt() == 1) {
+                controllerA.green(this)
+                if (controllerB !== controllerA) controllerB.green(this)
+            }
         }
     }
 
@@ -137,6 +144,7 @@ class Remote(context: Context, private val device: BluetoothDevice) : Device() {
             send(LegoProtocol.activatePortMode(0x00))
             send(LegoProtocol.activatePortMode(0x01))
             send(LegoProtocol.activateBatteryReports)
+            send(LegoProtocol.activateButtonReports)
         }, 2000)
     }
 

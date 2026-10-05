@@ -37,7 +37,12 @@ class IrBridge(context: Context, private val device: BluetoothDevice) : Device()
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
                 BluetoothGatt.STATE_DISCONNECTED -> {
+                    // Close the connection for good: otherwise Android reconnects silently in
+                    // the background (e.g. after the ESP restarts), the ESP stays occupied and
+                    // a new scan cannot find it. A new "Scan & Connect" creates a fresh one.
                     characteristic = null
+                    gatt.close()
+                    this@IrBridge.gatt = null
                     setConnected(false)
                 }
                 BluetoothGatt.STATE_CONNECTED -> {
@@ -99,8 +104,8 @@ class IrBridge(context: Context, private val device: BluetoothDevice) : Device()
         private val SERVICE_UUID = UUID.fromString("4c45474f-4952-4c55-4b41-530000000000")
         private val COMMAND_UUID = UUID.fromString("4c45474f-4952-4c55-4b41-530000000001")
 
-        /** Time the ESP needs for one IR transmission (both outputs, 5 times each). */
-        private const val SEND_PAUSE_MS = 330L
+        /** Time the ESP needs for one IR transmission (both outputs, 3 times each). */
+        private const val SEND_PAUSE_MS = 400L
 
         fun canConnect(scanResult: ScanResult): Boolean =
             scanResult.scanRecord?.serviceUuids?.contains(ParcelUuid(SERVICE_UUID)) == true

@@ -69,9 +69,13 @@ For emergencies there is also a button to stop all trains and motors immediately
 
 ## Screenshot
 
-<img src="Screenshot_Devices.jpg" width="300">
-<img src="Screenshot_Remotes.jpg" width="300">
-<img src="Screenshot_IR.jpg" width="300">
+<table>
+  <tr>
+    <td align="center"><img src="Screenshot_Devices.jpg" width="250"><br>Powered Up Devices</td>
+    <td align="center"><img src="Screenshot_IR.jpg" width="250"><br>Power Functions Devices</td>
+    <td align="center"><img src="Screenshot_Remotes.jpg" width="250"><br>Powered Up Remote</td>
+  </tr>
+</table>
 
 ## Links
 

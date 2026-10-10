@@ -47,8 +47,9 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
     val battery by remote.battery.collectAsStateWithLifecycle()
     var showRename by remember { mutableStateOf(false) }
 
-    var controllerA by remember(remote) { mutableStateOf(remote.controllerA) }
-    var controllerB by remember(remote) { mutableStateOf(remote.controllerB) }
+    // Observed, because the app may assign the remote by itself (see DevicesManager).
+    val controllerA by remote.controllerAFlow.collectAsStateWithLifecycle()
+    val controllerB by remote.controllerBFlow.collectAsStateWithLifecycle()
 
     // Port assignments and couplings of the Train and Technic hubs, observed so the list updates
     // as soon as a motor or light is plugged in or out or a pair is coupled - no reconnect needed.
@@ -97,14 +98,8 @@ fun RemoteCard(remote: Remote, allDevices: List<Device>, viewModel: DevicesManag
         controllers = controllers,
         selectedA = controllerA,
         selectedB = controllerB,
-        onSelectA = {
-            controllerA = it
-            remote.controllerA = it
-        },
-        onSelectB = {
-            controllerB = it
-            remote.controllerB = it
-        },
+        onSelectA = { viewModel.selectRemoteController(remote, DevicesManager.SIDE_A, it) },
+        onSelectB = { viewModel.selectRemoteController(remote, DevicesManager.SIDE_B, it) },
         onDisconnect = { viewModel.removeDevice(remote) },
         onSwitchOff = { viewModel.switchOffDevice(remote) },
         onRename = { showRename = true },

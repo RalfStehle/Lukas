@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -38,6 +39,9 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
     private val deviceJobs = mutableMapOf<Device, Job>()
+
+    // Remotes that got the default assignment in this session (see assignRemotes).
+    private val defaulted = mutableSetOf<Remote>()
 
     // Display order as Bluetooth addresses, saved so every device keeps its place after a new scan.
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -119,7 +123,10 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
         val channel = freeIrChannels().firstOrNull() ?: return
         addDevice(
             createIrSender(
-                "ir-${System.currentTimeMillis()}", channel, false, false,
+                "ir-${System.currentTimeMillis()}",
+                channel,
+                false,
+                false,
                 PowerFunctionsIrSender.Mode.Separate
             )
         )
@@ -230,9 +237,22 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
             order += device.address
             saveOrder()
         }
+        if (device is PortHub) assignHubLedColor(device)
         _devices.update { (it + device).sortedForDisplay() }
+        if (device is Remote) assignRemotes()
 
         deviceJobs[device] = viewModelScope.launch {
+            if (device is PortHub) {
+                // Remember the hub light colour, also when it is changed in the options menu.
+                launch {
+                    device.hubLedColor.filterNotNull().collect { color ->
+                        prefs.edit().putInt(KEY_HUB_LED + device.address, color).apply()
+                    }
+                }
+                // A hub reports its motors and lights shortly after connecting; then remotes
+                // waiting for it can be assigned.
+                launch { device.ports.collect { assignRemotes() } }
+            }
             // Drop the device automatically once it disconnects.
             device.isConnected.collect { connected ->
                 if (!connected) detach(device)
@@ -240,8 +260,123 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Called when the user picks what a remote side drives. The choice is remembered per remote,
+     * so the remote gets the same hub and port again after the next scan; "None" is remembered
+     * too and is then left alone.
+     */
+    fun selectRemoteController(
+        remote: Remote,
+        side: String,
+        controller: RemoteController,
+        byUser: Boolean = true
+    ) {
+        if (byUser) defaulted -= remote
+        if (side == SIDE_A) remote.controllerA = controller else remote.controllerB = controller
+        prefs.edit().putString(remoteKey(remote, side), keyOf(controller)).apply()
+    }
+
+    /**
+     * Assigns remotes that still drive nothing:
+     * - a remote used before gets its last assignment back as soon as that hub is connected,
+     * - a new remote gets a Train Hub that no other remote drives yet: left side (A) its motor,
+     *   right side (B) its light.
+     */
+    private fun assignRemotes() {
+        val devices = _devices.value
+        val hubs = devices.filterIsInstance<PortHub>()
+        val remotes = devices.filterIsInstance<Remote>()
+
+        for (remote in remotes) {
+            val savedA = prefs.getString(remoteKey(remote, SIDE_A), null)
+            val savedB = prefs.getString(remoteKey(remote, SIDE_B), null)
+
+            if (savedA != null || savedB != null) {
+                // Known remote: restore each side once its hub is there.
+                if (remote.controllerA === RemoteController.Noop) {
+                    controllerFor(savedA, hubs)?.let { remote.controllerA = it }
+                }
+                if (remote.controllerB === RemoteController.Noop) {
+                    controllerFor(savedB, hubs)?.let { remote.controllerB = it }
+                }
+                // Default just given: the light may be reported a moment after the motor.
+                val train = (remote.controllerA as? PortController)?.device
+                if (remote in defaulted && savedB == null && train != null) {
+                    train.firstPort(PortHub.PortType.Light)?.let {
+                        selectRemoteController(
+                            remote,
+                            SIDE_B,
+                            train.portControllers[it],
+                            byUser = false
+                        )
+                    }
+                }
+                continue
+            }
+
+            // New remote: only while both sides are still free.
+            if (remote.controllerA !== RemoteController.Noop ||
+                remote.controllerB !== RemoteController.Noop
+            ) {
+                continue
+            }
+            val taken = remotes.flatMap { listOf(it.controllerA, it.controllerB) }
+                .filterIsInstance<PortController>().map { it.device }.toSet()
+            val train = hubs.filterIsInstance<TrainHub>()
+                .firstOrNull { it !in taken && it.firstPort(PortHub.PortType.Motor) != null }
+                ?: continue
+            val motor = train.firstPort(PortHub.PortType.Motor) ?: continue
+            defaulted += remote
+            selectRemoteController(
+                remote,
+                SIDE_A,
+                train.portControllers[motor],
+                byUser = false
+            )
+            train.firstPort(PortHub.PortType.Light)?.let {
+                selectRemoteController(remote, SIDE_B, train.portControllers[it], byUser = false)
+            }
+        }
+    }
+
+    /** First port carrying [type] that is not the second port of a coupled pair. */
+    private fun PortHub.firstPort(type: PortHub.PortType): Int? =
+        ports.value.indices.firstOrNull { ports.value[it].type == type && !isFollower(it) }
+
+    private fun remoteKey(remote: Remote, side: String) = KEY_REMOTE + remote.address + "_" + side
+
+    /** "hub address#port" for a hub port, "none" for anything else (not restored). */
+    private fun keyOf(controller: RemoteController): String =
+        if (controller is PortController) "${controller.device.address}#${controller.port}" else NONE
+
+    private fun controllerFor(key: String?, hubs: List<PortHub>): RemoteController? {
+        if (key == null || key == NONE) return null
+        val address = key.substringBefore('#')
+        val port = key.substringAfter('#').toIntOrNull() ?: return null
+        return hubs.firstOrNull { it.address == address }?.portControllers?.getOrNull(port)
+    }
+
+    /**
+     * Gives a hub its status-light colour: the one it had last time, or else the first colour of
+     * [HubLed.AUTO_COLORS] that no other connected hub shows. A remote assigned to the hub then
+     * shows the same colour, so it is easy to see which remote drives which train.
+     */
+    private fun assignHubLedColor(hub: PortHub) {
+        val saved = prefs.getInt(KEY_HUB_LED + hub.address, -1)
+        val color = if (saved >= 0) {
+            saved
+        } else {
+            val used = _devices.value.filterIsInstance<PortHub>()
+                .mapNotNull { it.hubLedColor.value }
+            HubLed.AUTO_COLORS.firstOrNull { it !in used }
+                ?: HubLed.AUTO_COLORS[used.size % HubLed.AUTO_COLORS.size]
+        }
+        hub.setHubLedColor(color)
+    }
+
     private fun detach(device: Device) {
         deviceJobs.remove(device)?.cancel()
+        if (device is Remote) defaulted -= device
         _devices.update { it - device }
     }
 
@@ -264,5 +399,11 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
         private const val PREFS_NAME = "lukas"
         private const val KEY_ORDER = "device_order"
         private const val KEY_IR_SENDERS = "ir_senders"
+        private const val KEY_HUB_LED = "hub_led_" // + Bluetooth address
+        private const val KEY_REMOTE = "remote_" // + remote address + "_A" / "_B"
+        private const val NONE = "none"
+
+        const val SIDE_A = "A"
+        const val SIDE_B = "B"
     }
 }

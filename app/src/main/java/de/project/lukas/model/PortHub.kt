@@ -329,6 +329,8 @@ abstract class PortHub(
         Handler(Looper.getMainLooper()).postDelayed({
             send(LegoProtocol.activateBatteryReports)
             send(LegoProtocol.activatePortReports)
+            // The hub cannot report its light colour, so the app sends the one it assigned.
+            _hubLedColor.value?.let { send(LegoProtocol.setColor(PORT_LED, it.toByte())) }
             onServiceReady()
         }, 2000)
     }
@@ -403,4 +405,10 @@ object HubLed {
         "Red",
         "White"
     )
+
+    /**
+     * Colours handed out automatically to newly connected hubs, in this order: clearly
+     * distinguishable ones first, no "Off" and no "White".
+     */
+    val AUTO_COLORS = listOf(3, 6, 7, 9, 2, 5, 8, 1, 4) // Blue, Green, Yellow, Red, Purple, ...
 }

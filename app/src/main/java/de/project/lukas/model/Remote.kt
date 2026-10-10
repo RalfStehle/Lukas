@@ -13,6 +13,16 @@ import de.project.lukas.utils.LegoHelper
 import de.project.lukas.utils.LegoProtocol
 import de.project.lukas.utils.LegoWriterQueue
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /** A LEGO Powered Up remote. Its two sides (A/B) can each drive any connected device. */
 @SuppressLint("MissingPermission")
@@ -20,8 +30,29 @@ class Remote(context: Context, private val device: BluetoothDevice) : Device() {
 
     override val address: String get() = device.address
 
-    var controllerA: RemoteController = RemoteController.Noop
-    var controllerB: RemoteController = RemoteController.Noop
+    private val _controllerA = MutableStateFlow(RemoteController.Noop)
+    private val _controllerB = MutableStateFlow(RemoteController.Noop)
+
+    /** What the left (A) and right (B) side drive; observed by the remote card. */
+    val controllerAFlow: StateFlow<RemoteController> = _controllerA.asStateFlow()
+    val controllerBFlow: StateFlow<RemoteController> = _controllerB.asStateFlow()
+
+    var controllerA: RemoteController
+        get() = _controllerA.value
+        set(value) {
+            _controllerA.value = value
+            syncLed()
+        }
+    var controllerB: RemoteController
+        get() = _controllerB.value
+        set(value) {
+            _controllerB.value = value
+            syncLed()
+        }
+
+    // Keeps the remote's LED in the colour of the hub it drives (see syncLed).
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var ledJob: Job? = null
 
     private var gatt: BluetoothGatt? = null
     private var writerQueue: LegoWriterQueue? = null
@@ -29,7 +60,10 @@ class Remote(context: Context, private val device: BluetoothDevice) : Device() {
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
-                BluetoothGatt.STATE_DISCONNECTED -> setConnected(false)
+                BluetoothGatt.STATE_DISCONNECTED -> {
+                    setConnected(false)
+                    scope.cancel()
+                }
                 BluetoothGatt.STATE_CONNECTED -> {
                     setConnected(true)
                     Handler(
@@ -111,16 +145,30 @@ class Remote(context: Context, private val device: BluetoothDevice) : Device() {
         send(LegoHelper.createRenameRequest(name))
     }
 
+    /**
+     * Mirrors the status-light colour of the hub this remote drives: side A's hub if it has one,
+     * otherwise side B's. Follows every later colour change until another device is selected.
+     */
+    private fun syncLed() {
+        ledJob?.cancel()
+        val color = controllerA.ledColor ?: controllerB.ledColor ?: return
+        ledJob = scope.launch {
+            color.filterNotNull().collect { setLedColorRemote(it) }
+        }
+    }
+
     fun setLedColorRemote(color: Int) {
         send(byteArrayOf(0x81.toByte(), 0x34, 0x11, 0x51, 0x00, color.toByte()))
     }
 
     override fun disconnect() {
+        scope.cancel()
         send(LegoProtocol.disconnectHub)
         gatt?.close()
     }
 
     override fun switchOff() {
+        scope.cancel()
         send(LegoProtocol.switchOffHub)
         gatt?.close()
     }

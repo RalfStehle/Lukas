@@ -1,5 +1,7 @@
 package de.project.lukas.model
 
+import kotlinx.coroutines.flow.StateFlow
+
 /**
  * Strategy that maps a physical remote's three buttons (up / down / middle) onto an action on a
  * target device. This is what makes the app a mediator: a remote can drive any connected device.
@@ -11,6 +13,12 @@ interface RemoteController {
 
     /** Green button in the middle of the remote; acts on both sides' devices. */
     fun green(remote: Remote) {}
+
+    /**
+     * Colour of the target hub's status light, if it has one. The remote mirrors it on its own
+     * LED, so you can see at a glance which hub it drives.
+     */
+    val ledColor: StateFlow<Int?>? get() = null
 
     /** Snapshot label for the selection dropdowns. */
     val displayName: String
@@ -46,8 +54,10 @@ class BaseLightController(private val device: TrainBase) : RemoteController {
  * Drives one port of a Train or Technic hub: motor speed or light brightness, whatever is
  * plugged in. For a coupled pair the remote drives both ports together.
  */
-class PortController(private val device: PortHub, private val port: Int) : RemoteController {
+class PortController(val device: PortHub, val port: Int) : RemoteController {
     private val type get() = device.ports.value[port].type
+
+    override val ledColor: StateFlow<Int?> get() = device.hubLedColor
 
     override fun up(remote: Remote) = when (type) {
         PortHub.PortType.Light -> device.lightBrighter(port)

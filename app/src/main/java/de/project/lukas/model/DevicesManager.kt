@@ -9,7 +9,10 @@ import android.bluetooth.le.ScanResult
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import de.project.lukas.ConnectionService
 import de.project.lukas.R
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +55,18 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
     init {
         // IR senders cannot be found by a scan, so the added ones are restored at start.
         loadIrSenders()
+
+        // Keep the process alive (foreground service) as long as any device is connected, so the
+        // connections survive a locked screen. IR senders alone need no Bluetooth link.
+        viewModelScope.launch {
+            _devices
+                .map { list -> list.any { it !is PowerFunctionsIrSender } }
+                .distinctUntilChanged()
+                .collect { hasBle ->
+                    val context = getApplication<Application>()
+                    if (hasBle) ConnectionService.start(context) else ConnectionService.stop(context)
+                }
+        }
     }
 
     val isBluetoothEnabled: Boolean
@@ -392,6 +407,7 @@ class DevicesManager(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         _devices.value.forEach { it.disconnect() }
+        ConnectionService.stop(getApplication())
     }
 
     companion object {

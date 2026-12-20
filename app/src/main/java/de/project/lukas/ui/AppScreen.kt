@@ -76,6 +76,14 @@ private val requiredPermissions: Array<String> =
         arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
+// Notifications show the foreground service entry (Android 13+).
+private val requestedPermissions: Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        requiredPermissions + Manifest.permission.POST_NOTIFICATIONS
+    } else {
+        requiredPermissions
+    }
+
 @Composable
 fun AppScreen(viewModel: DevicesManager = viewModel()) {
     val context = LocalContext.current
@@ -91,7 +99,8 @@ fun AppScreen(viewModel: DevicesManager = viewModel()) {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        if (grants.values.all { it }) {
+        // The notification permission is optional: the service runs without it.
+        if (requiredPermissions.all { grants[it] == true }) {
             if (viewModel.isBluetoothEnabled) {
                 viewModel.startScanning()
             } else {
@@ -105,7 +114,7 @@ fun AppScreen(viewModel: DevicesManager = viewModel()) {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
         when {
-            !granted -> permissionLauncher.launch(requiredPermissions)
+            !granted -> permissionLauncher.launch(requestedPermissions)
             !viewModel.isBluetoothEnabled ->
                 enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
             else -> viewModel.startScanning()

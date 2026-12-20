@@ -60,12 +60,12 @@ class Remote(context: Context, private val device: BluetoothDevice) : Device() {
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when (newState) {
-                BluetoothGatt.STATE_DISCONNECTED -> {
-                    setConnected(false)
-                    scope.cancel()
-                }
+                // The scope stays alive: with auto-connect the link comes back by itself and the
+                // LED sync must keep working. It is only cancelled in disconnect()/switchOff().
+                BluetoothGatt.STATE_DISCONNECTED -> setConnected(false)
                 BluetoothGatt.STATE_CONNECTED -> {
                     setConnected(true)
+                    syncLed()
                     Handler(
                         Looper.getMainLooper()
                     ).postDelayed({ this@Remote.gatt?.discoverServices() }, 500)

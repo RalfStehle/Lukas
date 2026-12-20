@@ -1,6 +1,4 @@
-# Lukas (Working Title)
-
-<img src="icon.svg" alt="Lukas app icon" width="144" align="right">
+<h1><img src="icon.svg" alt="Lukas app icon" width="96" align="absmiddle"> Lukas (Working Title)</h1>
 
 Android Remote Control for Lego Powered Up.
 
